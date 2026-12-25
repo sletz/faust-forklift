@@ -1,0 +1,536 @@
+//################################# forklift.lib #######################################
+// A library that plays a tine electric piano of the 1970s from a physical model: a hammer strikes
+// a steel tine beside its tone bar, and a magnetic pickup hears it swing. Its official prefix is `fl`.
+//
+// It is the Faust port of [Fork Lift](https://github.com/chmaha/DSP-Ports-JSFX), the JSFX version
+// by chmaha of [Frodhes](https://github.com/leonardoMirabal/frodhes) by Leonardo Mirabal. No
+// recording is played.
+//
+// * **the tine**: four partials, those of the tine and of its tone bar, that lose their energy
+//   slowly, or quickly under the damper. A second strike adds to what still rings;
+// * **the hammer**: the force of its contact, from a simulation of its rubber tip on the tine. A hard
+//   blow is shorter, and gives more to the high partials;
+// * **the pickup**: a magnet whose flux changes when the tine swings before it. A loud note goes past
+//   the pole: this is where the bark of the instrument comes from;
+// * **the cabinet**: the coil of the pickups and the amplifier of four instruments, the stereo
+//   vibrato, and the noise of the pedal.
+//
+// The functions are in these sections:
+//
+// * [The tine](#the-tine): one note, before the cabinet.
+// * [The cabinet](#the-cabinet): what all the notes go through together, and its parts.
+//
+// | To | Use |
+// | --- | --- |
+// | play a note | `tine.voice` |
+// | turn the knobs of the notes, or change the tines, the hammer or the pickup | `tine`, with its fields replaced |
+// | send the sum of the notes through the instrument | `cabinet` |
+// | use one of its parts alone | `body`, `vibrato`, `pedalNoise` |
+//
+// #### Structure of the instrument
+//
+// ![The stages of the instrument, with the fields of the tine](images/forklift-model.svg)
+//
+// The knobs go from 0 to 127, as the ones of the original, and 64 is their neutral place.
+//
+// What a strike sets is computed once, at the strike, in `ondemand`; the losses of the partials move every
+// 0.73 ms, while the damper falls. This needs [faust-rs](https://github.com/grame-cncm/faust-rs) 0.10.
+// Compile in double precision, with `--timeout 0`.
+//
+// #### Structure of the library
+//
+// ![The functions and the files of the library](images/forklift-library.svg)
+//########################################################################################
+
+declare name "Fork Lift library";
+declare author "Grame, after Frodhes by Leonardo Mirabal and its JSFX port by chmaha";
+declare copyright "Copyright (C) 2026 Leonardo Mirabal (Frodhes), chmaha (JSFX port), Grame (Faust port)";
+declare license "GPL-3.0-only";
+declare version "0.5.0";
+
+ma = library("maths.lib");
+ba = library("basics.lib");
+fi = library("filters.lib");
+si = library("signals.lib");
+ro = library("routes.lib");
+aa = library("aanl.lib");
+ft = library("forklifttables.lib");
+
+//****************************** Internal: helpers ******************************
+_out(k, block) = block : ba.selector(k, outputs(block));
+_nth(k, list) = ba.take(k + 1, list);
+_sq(x) = x * x;
+_mix(a, b, t) = a + (b - a) * t;
+_first = 1 - 1'; // 1 at the first sample
+_moved(x) = x != x';
+_hold(on, x) = loop ~ _ with { loop(y) = ba.if(on, x, y); };
+_countdown(on, n) = loop ~ _ with { loop(c) = ba.if(on, n, max(0, c - 1)); };
+// Straight lines between the points (x0, y0, x1, y1, ...), flat before the first and after the last.
+_lines(points, x) = Y(0) + sum(i, outputs(points) / 2 - 1, (Y(i + 1) - Y(i)) * aa.clip(0, 1, (x - X(i)) / (X(i + 1) - X(i))))
+  with { X(i) = _nth(2 * i, points); Y(i) = _nth(2 * i + 1, points); };
+_pick(list, i) = list : ba.selectn(outputs(list), int(i));
+// Between two numbers of a table: `i` can have a fraction.
+_between(table, first, last, i) = _mix(at(0), at(1), i - int(i)) with { at(k) = table, int(first) + min(int(i) + k, last) : rdtable; };
+
+// What the original computes for 32 samples at 44.1 kHz: the partials change their losses at this rate.
+_tile = int(32 * ma.SR / 44100 + 0.5);
+_slowed(a) = 1 - pow(1 - a, 44100 / ma.SR); // a one-pole filter of the original, at another rate
+
+// How hard the dampers press for a position of the pedal: in full, then lightly half way down, then not at all.
+_dampers(pedal) = ba.if(cc < 42, 1, ba.if(cc < 64, _lines((42, 0.9, 54, 0.7, 62, 0.6), cc), 0)) with { cc = rint(127 * pedal); };
+// The level of the noises for their knob: 36 dB from one end to the other, and nothing at 0.
+_noiseLevel(knob) = ba.if(knob > 0, ba.db2linear((knob - 64) * 36 / 127), 0);
+
+//=============================== The tine ===============================================
+// One note of the piano: a tine and its tone bar, their hammer, their damper and their pickup.
+//========================================================================================
+
+//-----------------------------------`(fl.)tine`--------------------------------------------
+// The tine of a key, from the hammer to the pickup, as an environment. `tine.voice` plays it.
+// Its other fields are the knobs and the instrument: replace the ones to change between brackets.
+//
+// Each key has its own tine, that a second strike finds as it is: it adds to what still rings. A voice that gets another key
+// starts from a tine at rest.
+//
+// ![The tine with its hammer, its damper and its pickup, the law of the pickup and the blow of the hammer](images/forklift-tine.svg)
+//
+// This function is faust-rs only.
+//
+// #### Usage
+//
+// ```
+// tine.voice(key, velocity, gate, pedal, strike, off) : _, _, _
+// ```
+//
+// Where:
+//
+// * `key`: the MIDI key. The instrument has the keys 28 to 100; the model goes from 21 to 108
+// * `velocity`: how hard the key is struck, from 0 to 1. It is read at the strike
+// * `gate`: over 0 while the key is down. The tine is struck when it goes up
+// * `pedal`: the sustain pedal, from 0 to 1. The dampers press lightly from 0.33 and are clear of the tines at 0.5
+// * `strike`: a number that changes to strike again a tine whose `gate` stays up, or 0
+// * `off`: how fast the key goes up, from 0 to 1, or 0 when it is not known. It is read when the key goes up
+//
+// The outputs are the sound, what of it goes to the left and not to the right, for `cabinet`, and how much the note
+// rings: from 0 to 1, the force of its strike, then what is left of it. It is 0 when the note is over.
+//
+// The knobs, that a strike reads. `decay` and `release` also act on the notes that ring:
+//
+// | Field | Range | |
+// | --- | --- | --- |
+// | `type` | 0 to 3 | the instrument: a stage piano, a suitcase, an early one with felt hammers, one with a bright preamplifier |
+// | `tone` | 0 to 127 | where the pickup is: away from the tine, a round sound; before it, a sound with a bell |
+// | `bark` | 0 to 127 | how near the pickup is: the swing of the tine against the pole |
+// | `bell` | 0 to 127 | the high partials of the tine |
+// | `hammer` | 0 to 127 | soft or hard tips |
+// | `decay`, `release` | 0 to 127 | how long the tine rings alone, and under its damper |
+// | `noise` | 0 to 127 | the noises of the hammer and of the damper |
+// | `spread` | 0 to 127 | the bass on the left, the treble on the right |
+// | `tune` | -50 to 50 | cents |
+//
+// The tine, its hammer and its damper:
+//
+// | Field | Unit | |
+// | --- | --- | --- |
+// | `frequency(key)`, `ratio(key, m)` | Hz, ratio | the first partial, then the tone bar and two more partials of the tine, against the first |
+// | `ring(key, m)`, `stopped(key, m)` | s | the time that a partial takes to fall by 60 dB, alone and under the damper |
+// | `push(key, m)` | ratio | what a partial takes from the hammer |
+// | `hardening(key)` | ratio | how a large swing raises the pitch, in the bass |
+// | `force(key, v)` | 0 to 1 | the largest force of a blow, for a velocity from 1 to 127 |
+// | `haste(key, v)` | 1/s | one over the time that the hammer stays on the tine |
+// | `settle(key)` | tiles of 0.73 ms | how long the damper takes to fall |
+//
+// The pickup:
+//
+// | Field | Unit | |
+// | --- | --- | --- |
+// | `far(key)` | 0 or 1 | whether the pickup is twice as far from the tine, as at both ends of the keyboard |
+// | `rest` | gap | the tine at rest, against the axis of the pickup. It sets the even harmonics |
+// | `nearest` | gap | how near the axis `tone` can bring it |
+// | `swing(key, v)` | ratio | how much further the tine swings than in Frodhes, for the sound of a sampled piano |
+// | `away(key)` | ratio | how much further from the axis it is |
+// | `flux(far, u)` | ratio | the flux for a tine at `u` gaps from the axis |
+// | `reach` | gap | where the flux does not change any more |
+// | `output(key, v)` | ratio | the level of the key |
+//
+// The noises, for the middle of the knob `noise`:
+//
+// | Field | Unit | |
+// | --- | --- | --- |
+// | `thudLevel` | 0 to 1 | the force of the damper when it falls on a tine that rings |
+// | `feltLevel` | ratio | the friction of its felt, for 8 ms |
+// | `knockLevel` | ratio | what the case gives of the blow of the hammer: nothing for the stage piano |
+//
+// #### Example
+//
+// ```
+// // a soft suitcase, that rings for a shorter time
+// fl = library("forklift.lib");
+// mine = fl.tine[type = 1; hammer = 40; ring(key, m) = 0.5 * fl.tine.ring(key, m);];
+// process = mine.voice(hslider("key", 60, 21, 108, 1), 0.8, button("gate"), 0, 0, 0) : fl.cabinet(1, 48, 0, 0, 64, 90, 0, 0);
+// ```
+//
+// #### Test
+//
+// ```
+// fl = library("forklift.lib");
+// tine_test = fl.tine.voice(60, 0.8, 1, 0, 0, 0);
+// ```
+//
+// #### References
+//
+// * <https://github.com/leonardoMirabal/frodhes>
+//------------------------------------------------------------------------------------------
+declare tine author "Grame, after Frodhes by Leonardo Mirabal and its JSFX port by chmaha";
+declare tine license "GPL-3.0-only";
+tine = environment {
+  // The knobs
+  type = 0;
+  tone = 64;
+  bark = 64;
+  bell = 64;
+  hammer = 64;
+  decay = 64;
+  release = 64;
+  noise = 48;
+  spread = 0;
+  tune = 0;
+  // What each of the four instruments changes: the place of the pickup, the swing, the level, the high partials, the tips
+  typeShift = _pick((0, -0.05, -0.2, 0.1), type);
+  typeSwing = _pick((1, 1.35, 0.75, 1.1), type);
+  typeOutput(far) = _pick((1, 0.49507, 0.74979, 1.36021), type) * ba.if(far, _pick((1, 1.03513, 1.1617, 0.94412), type), 1);
+  typeBell = _pick((1, 0.9, 0.45, 1.8), type);
+  typeHammer = _pick((1, 1, 0.7, 1.2), type);
+  // The tine
+  frequency(key) = ba.midikey2hz(key) * pow(2, tune / 1200);
+  ratio(key, m) = _ofKey(ft.ratio, key, m);
+  ring(key, m) = _ofKey(ft.ring, key, m);
+  stopped(key, m) = _ofKey(ft.stopped, key, m);
+  push(key, m) = _ofKey(ft.push, key, m);
+  hardening(key) = ba.if(key < 48, (ft.hardening, aa.clip(0, 26, _place(key)) : rdtable) / _sq(max(1.0 / 16, swung)) * ba.if(far(key), 4, 1), 0);
+  swung = pow(2, (bark - 64) / 64) * typeSwing;
+  // The hammer
+  tips = pow(2, (hammer - 64) / 128) * typeHammer;
+  force(key, v) = min(1, tips * _between(ft.force, 10 * _place(key), 9, _anchor(v)));
+  haste(key, v) = tips * _between(ft.haste, 10 * _place(key), 9, _anchor(v));
+  // The damper
+  settle(key) = ba.if(key < 48, 7 + min(3, int((50 - key) / 4)), ba.if(key < 72, 7, ba.if(key < 84, 6, 5)));
+  // The pickup
+  far(key) = (key < 33) | (key > 95);
+  rest = -0.3;
+  nearest = -0.09375;
+  swing(key, v) = pow(2, e + 1.6 * min(1, e / 2) * log(100 / max(40, v)) / log(2)) with { e = _lines((28, 5.5, 40, 5, 52, 4, 64, 2, 76, 1, 88, 0), key); };
+  away(key) = _lines((64, 2.4, 76, 2.7, 88, 3), key);
+  flux(far, u) = (edge(u + r) - edge(u - r)) / (2 * edge(r)) with { edge(x) = x / (x * x + 1); r = ba.if(far, 0.5, 1); };
+  reach = sqrt(32);
+  output(key, v) = (ft.output, _place(key) : rdtable) * typeOutput(far(key)) * pow(2, (64 - bark) / 64) * ba.if(tone > 64, louder, 1) with {
+    // Nearer the axis, the fundamental falls: this keeps the level.
+    louder = level(axis(key, 0)) / max(3e-5, level(axis(key, 1)));
+    level(u) = _mix(at(0), at(1), hard) with { at(k) = _between(ft.offAxis, 67 * (2 * (4 * (1 - far(key)) + type) + k), 66, aa.clip(0, 66, 128 * (u + 0.5625))); };
+    hard = _sq(max(0, v - 40) / 87);
+  };
+  // The noises, for the middle of the knob
+  thudLevel = 0.1619;
+  feltLevel = 0.000808;
+  knockLevel = ba.if(type > 0, 0.002554, 0);
+  // The place of the tine at rest, with the knob "tone" or without it.
+  axis(key, toned) = min(nearest, rest + typeShift + toned * ba.if(tone > 64, 0.2 / 63, 1.0 / 128) * (tone - 64)) * ba.if(far(key), 0.5, 1);
+
+  //---- Internal: the tables ----
+  PARTIALS = 4;
+  _place(key) = aa.clip(0, 87, int(key) - 21);
+  _ofKey(table, key, m) = table, 4 * _place(key) + m : rdtable;
+  _anchor(v) = ba.if(v < 8, (v - 1) / 7, ba.if(v < 120, 1 + (v - 8) / 16, 8 + (v - 120) / 7)) : aa.clip(0, 9); // the velocities 1, 8, 24, ... 120, 127
+  // The force of a blow at a time from 0 to 64, between the shapes of two velocities.
+  _blow(key, layer, time) = _mix(at(0), at(1), layer - int(layer)) / 32768 with {
+    at(k) = _between(ft.shape, 65 * (8 * _place(key) + min(7, int(layer) + k)), 64, time);
+  };
+
+  //---- What a strike sets, computed once: the outputs of `design` ----
+  // `before` is the velocity of the first strike of a tine that still rings: the pickup does not move under it.
+  design(key, v, before) = par(m, PARTIALS, partial(m)), hardening(key), k, place / k, output(key, before) * tilt / k,
+      aa.clip(-1, 1, (2 * key - 129) * spread / (87 * 127)), settle(key) with {
+    partial(m) = 2 * ma.PI * frequency(key) * ratio(key, m) / ma.SR, ring(key, m), stopped(key, m), push(key, m) * swung * bells(m) * 44100 / ma.SR * (frequency(key) * ratio(key, m) < 0.48 * ma.SR);
+    bells(0) = 1;
+    bells(1) = 1;
+    bells(m) = typeBell * pow(2, (bell - 64) / 32);
+    k = swing(key, before);
+    place = axis(key, 1) + (away(key) - 1) * min(0, (rest + typeShift) * ba.if(far(key), 0.5, 1));
+    // The slope of the flux at both places: this keeps the level of a small swing.
+    tilt = ba.if(abs(slope(place)) > 1e-6, aa.clip(0.25, 2.5, slope(axis(key, 1)) / slope(place)), 1);
+    slope(u) = flux(far(key), u + 0.001) - flux(far(key), u - 0.001);
+  };
+  // A partial turns by `angle` at each sample and falls by 60 dB in `t60` seconds: the two coefficients of its loop.
+  losses(angle, t60, longer) = sqrt(_sq(1 - r) + 4 * r * _sq(sin(angle / 2))), 1 - r * r with { r = pow(10, -3 * longer / (t60 * ma.SR)); };
+
+  voice(key, velocity, gate, pedal, strike, off) = (play ~ si.bus(3)) : !, !, !, _, _, _ with {
+    held = gate > 0;
+    on = held & ((held' == 0) | _moved(strike));
+    struckKey = _hold(on, key);
+    up = (held == 0) & (held' > 0);
+    v = aa.clip(1, 127, 127 * velocity);
+    slowness = ba.if(off > 0, (64 - 127 * off) / 63, 0);  // of the key that goes up, 0 when it is not known
+
+    // The first three outputs come back: whether the tine rang, whether the hammer or the thud was on it, what was left.
+    play(rang, struck, was) = rings, blowing, left, sound, side, ba.if(rings, left, 0) with {
+      fresh = on & ((rang == 0) | _moved(struckKey));     // a tine at rest
+      set = (on, key, v, _hold(fresh, v)) : ondemand(design);
+      other(i) = _out(4 * PARTIALS + i, set);
+      harder = other(0); k = other(1); place = other(2); gain = other(3); pan = other(4); fall = other(5);
+
+      // The damper falls on the tine, or lifts when the pedal is down; the losses of the partials follow it, tile by tile.
+      damping = (1 - held) * _dampers(pedal);
+      firmness = _hold(up | on, ba.if(on, 1, 1 - 0.4 * slowness));
+      press = damping * firmness;
+      longer(knob) = pow(2, (64 - knob) / 32);
+      turned = _moved(decay) | _moved(release);
+      moved = on | turned | _moved(press);
+      tiles = _hold(moved, ba.if(on, fall, ba.if(up, aa.clip(3, 16, int(fall * (1 + 0.4 * slowness) + 0.5)), ba.if(turned, 16, fall))));
+      tick = clock == 0 with { clock = loop ~ _ with { loop(c) = ba.if(moved, 0, (c + 1) * (c + 1 < _tile)); }; };
+      ends = (on | turned, longer(decay), longer(release), par(m, PARTIALS, par(i, 3, _out(4 * m + i, set)))) : ondemand(both) with {
+        both(free, damped) = par(m, PARTIALS, \(angle, a, b).(losses(angle, a, free), losses(angle, b, damped)));
+      };
+      now = (tick, moved, fresh, tiles, press, ends) : ondemand(slide) with {
+        slide(moved, jump, tiles, press) = si.bus(4 * PARTIALS) : par(m, PARTIALS, \(e0, l0, e1, l1).(to(_mix(e0, e1, press)), to(_mix(l0, l1, press)))) with {
+          count = loop ~ _ with { loop(c) = ba.if(moved, 1, min(c + 1, 16)); };
+          to(target) = (step ~ (_, _)) : (_, !) with {
+            step(y, start) = _mix(from, target, min(1, count / tiles)), from with { from = ba.if(jump, target, ba.if(moved, y, start)); };
+          };
+        };
+      };
+
+      // The hammer, or the thud of the damper when it stops a tine that rings.
+      thud = up & (damping > 0) & (noise > 0) & (struck == 0);
+      blow = (on | thud, on, struckKey, v, was, firmness) : ondemand(choose) with {
+        choose(on, key, v, was, firmness) = key, ba.if(on, aa.clip(0, 7, (v - 8) / 16), 0), ba.if(on, haste(key, v), haste(key, 8) / tips) * 64 / ma.SR,
+          ba.if(on, force(key, v), min(thudLevel * _noiseLevel(noise), 0.05 * was) * firmness);
+      };
+      strength = _out(3, blow);
+      time = loop ~ _ with { loop(t) = ba.if(on | thud, 0, min(64, t + _out(2, blow))); };
+      blowing = (strength > 0) & (time < 64);
+      push = (blowing, _out(0, blow), _out(1, blow), time) : ondemand(_blow) : *(strength * blowing);
+
+      // The partials: each is a point that turns and falls. In the bass, a large swing makes the first one turn faster.
+      state = par(m, PARTIALS, loop(m) ~ (_, _)) with {
+        loop(m, x0, y0) = x1, y1 - _out(2 * m + 1, now) * y1 - e * x1 with {
+          x = x0 * (1 - fresh);
+          y = y0 * (1 - fresh);
+          y1 = y + push * _out(4 * m + 3, set);
+          x1 = x + e * y1;
+          e = _out(2 * m, now) * faster(m);
+          faster(0) = (tick, x, y, harder) : ondemand(\(x, y, h).(1 + min(0.0625, h * min(1, x * x + y * y))));
+          faster(m) = 1;
+        };
+      };
+      motion = state : par(m, PARTIALS, (_, !)) :> _;
+
+      // What is left of the strike. A tine stops when nobody hears it any more.
+      meter = (tick, on, state) : ondemand(\(on).(si.bus(2 * PARTIALS) : par(m, PARTIALS, \(x, y).(sqrt(x * x + y * y))) :> _ <: _, most(on))) with {
+        most(on, a) = loop ~ _ with { loop(p) = max(a, ba.if(on, 0, p)); };
+      };
+      level = _out(0, meter);
+      blown = _hold(on, strength);
+      left = blown * ba.if(_out(1, meter) > 0, min(1, level / max(1e-30, _out(1, meter))), 1);
+      rings = blowing | (_countdown(on, 2 * _tile) > 0) | (rubbing > 0) | (level > 5e-6);
+
+      // The pickup hears the change of the flux. A strike can also move the pickup, when a knob was turned.
+      near(x) = aa.clip(0 - reach, reach, k * (x + place));
+      seen = flux(far(struckKey), near(motion));
+      before = (on, far(struckKey), near(motion' * (1 - fresh))) : ondemand(flux);
+      drive = loop ~ _ with {
+        loop(g) = _mix(start, gain, min(1, (1 + since) / (8 * _tile))) with { start = _hold(on, ba.if(fresh, gain, g)); };
+        since = loop ~ _ with { loop(n) = ba.if(on, 0, min(n + 1, 8 * _tile)); };
+      };
+      heard = (seen - ba.if(on, before, seen')) * drive * ma.SR / 44100;
+
+      // The felt of the damper on the tine, for 8 ms.
+      rubbing = _countdown(up & (damping > 0) & (noise > 0), int(353 * ma.SR / 44100 + 0.5));
+      felt = (rubbing > 0, int(struckKey)) : ondemand(rustle) : *((rubbing > 0) * feltLevel * _noiseLevel(noise) * _hold(up, min(1, 2 * was))) with {
+        rustle(key) = (loop ~ _) / 2147483648.0 : \(x).(si.smooth(1 - _slowed(0.125), x)) with { loop(r) = ba.if(_first, 44257 * (key + 1), r) * 1664525 + 1013904223; };
+      };
+
+      // The case also gives the blow of the hammer.
+      knock = push * knockLevel * _noiseLevel(noise) * _hold(on | thud, on);
+      sound = heard + felt + knock;
+      side = (heard + felt) * pan;
+    };
+  };
+};
+
+//=============================== The cabinet ============================================
+// What the tines go through together. `cabinet` is the whole; the other functions are its parts.
+//========================================================================================
+
+//-----------------------------------`(fl.)pedalNoise`--------------------------------------
+// The noise of the dampers when the pedal lifts them all or lets them fall, for 10 ms. The notes that ring cover it.
+//
+// This function is faust-rs only.
+//
+// #### Usage
+//
+// ```
+// pedalNoise(noise, pedal, ringing) : _
+// ```
+//
+// Where:
+//
+// * `noise`: the knob, from 0 to 127
+// * `pedal`: the sustain pedal, from 0 to 1
+// * `ringing`: the sum of the last output of the voices: how much the notes ring
+//
+// #### Test
+//
+// ```
+// fl = library("forklift.lib");
+// ba = library("basics.lib");
+// pedalNoise_test = fl.pedalNoise(100, ba.beat(120) : +~%(2), 0);
+// ```
+//------------------------------------------------------------------------------------------
+declare pedalNoise author "Grame, after Frodhes by Leonardo Mirabal and its JSFX port by chmaha";
+declare pedalNoise license "GPL-3.0-only";
+pedalNoise(noise, pedal, ringing) = rustle * (rest > 0) * loudness * pow(0.75, int(played / _tile)) with {
+  start = _moved(_dampers(pedal) == 0);
+  length = int(440 * ma.SR / 44100 + 0.5);
+  rest = _countdown(start, length);
+  played = length - rest;
+  loudness = _hold(start, 0.01611 * _noiseLevel(noise) * ba.if(ringing > 0, min(1, ringing / 4), 1));
+  rustle = ((rest > 0) & ((played & 1) == 0)) : ondemand(white : \(x).(si.smooth(1 - _slowed(0.125), x)));
+  white = (loop ~ _) >> 16 : /(32768.0) with { loop(r) = ba.if(_first, 625341585, r) * 1664525 + 1013904223; };
+};
+
+//-----------------------------------`(fl.)body`--------------------------------------------
+// The coil of the pickups with its cable, then the amplifier and the speakers, of one of the four instruments. The
+// sound goes from one to another in 23 ms.
+//
+// #### Usage
+//
+// ```
+// _ : body(type) : _
+// ```
+//
+// Where:
+//
+// * `type`: the instrument, from 0 to 3: stage, suitcase, felt or bell
+//
+// #### Test
+//
+// ```
+// fl = library("forklift.lib");
+// os = library("oscillators.lib");
+// body_test = os.sawtooth(220) : fl.body(1);
+// ```
+//------------------------------------------------------------------------------------------
+declare body author "Grame, after Frodhes by Leonardo Mirabal and its JSFX port by chmaha";
+declare body license "GPL-3.0-only";
+body(type) = _ <: par(i, 4, chain(i) * weight(i)) :> _ with {
+  chain(0) = fi.svf.lp(5000, 1);
+  chain(1) = fi.svf.lp(4500, 1.3) : fi.svf.bell(250, 0.7, 3.5) : fi.svf.hs(5500, 0.7, -5);
+  chain(2) = fi.svf.lp(3200, 0.8) : fi.svf.bell(300, 0.8, 1.5);
+  chain(3) = fi.svf.lp(7000, 1.3) : fi.svf.ls(150, 0.7, -2) : fi.svf.hs(3500, 0.7, 6);
+  weight(i) = loop ~ _ with { loop(w) = ba.if(_first, wanted, w + aa.clip(0 - step, step, wanted - w)); wanted = type == i; step = 1.0 / (32 * _tile); };
+};
+
+//-----------------------------------`(fl.)vibrato`-----------------------------------------
+// The vibrato of the amplifier: the sound goes from one side to the other, or its level moves. It gives the two gains.
+//
+// ![The gains of the two sides for three shapes of the vibrato](images/forklift-vibrato.svg)
+//
+// This function is faust-rs only.
+//
+// #### Usage
+//
+// ```
+// vibrato(mode, depth, rate, shape, level) : _, _
+// ```
+//
+// Where:
+//
+// * `mode`: 0 for none, 1 for the pan, 2 for the tremolo
+// * `depth`: from 0 to 127
+// * `rate`: from 0 to 127, for 0.5 to 12 Hz
+// * `shape`: from 0 for a sine to 64 for nearly a square. Above, the lamp and the photocell of an amplifier: the sound falls
+//   faster than it comes back, evenly in decibels, and a loud one moves less
+// * `level`: the level of the sound, from 0 to 1, for the lamp
+//
+// #### Test
+//
+// ```
+// fl = library("forklift.lib");
+// vibrato_test = fl.vibrato(1, 100, 100, 100, 0.1);
+// ```
+//------------------------------------------------------------------------------------------
+declare vibrato author "Grame, after Frodhes by Leonardo Mirabal and its JSFX port by chmaha";
+declare vibrato license "GPL-3.0-only";
+vibrato(mode, depth, rate, shape, level) = (turn == 0, _tile, mode, depth, rate, shape, level) : ondemand(gains) : ramp, ramp with {
+  turn = ba.time % _tile;
+  ramp(from, to) = _mix(from, to, (turn + 1) / _tile);
+  gains(tile, mode, depth, rate, shape, level) = left, right : par(i, 2, \(g).((g - 1)' + 1, g)) with {
+    phase = (+(0.5 * pow(24, rate / 127) * tile / ma.SR) : ma.decimal) ~ _ : mem;
+    lamp = max(0, shape - 64) * 520 / 32768;
+    fall = 0.5 + 0.15 * lamp;                              // the part of the period where the gain falls
+    skewed = ba.if(u < fall, 0.25 + 0.5 * u / fall, 0.75 + 0.5 * (u - fall) / (1 - fall)) with { u = ma.decimal(phase + 0.75); };
+    edge = ba.if(shape > 64, (127 - shape) * 65 / 64, shape);
+    wave = aa.clip(-1, 1, sin(2 * ma.PI * ba.if(shape > 64, skewed, phase)) * (1 + 7 * 258 * edge / 32768));
+    deep = depth * (1 - lamp * level / 4);
+    angle = 0.25 * ma.PI * (1 + wave * deep / 127);
+    dip = deep * 258 / 32768;
+    even = (1 - dip * (1 - wave) / 2) * (254 + deep) / 254;
+    // The gain of the lamp: it moves evenly in decibels, and its mean power is the one of the other.
+    deepest = 0 - log(max(1.0 / 32, 1 - dip));
+    lit = exp(0 - deepest * (1 - wave) / 2) * (254 + deep) / 254 * sqrt((_sq(1 - dip / 2) + dip * dip / 8) / (exp(0 - deepest) * bessel(deepest)));
+    bessel(x) = sum(n, 14, term(n)) with { term(0) = 1; term(n) = pow(x / 2, 2 * n) / _sq(ma_fact(n)); };
+    ma_fact(0) = 1;
+    ma_fact(n) = n * ma_fact(n - 1);
+    tremolo = _mix(even, lit, lamp);
+    left = _pick((1, sqrt(2) * cos(angle), tremolo), mode);
+    right = _pick((1, sqrt(2) * sin(angle), tremolo), mode);
+  };
+};
+
+//-----------------------------------`(fl.)cabinet`-----------------------------------------
+// What all the notes go through together: the noise of the pedal, the coil, the amplifier and the speakers, the vibrato and
+// the volume.
+//
+// This function is faust-rs only.
+//
+// #### Usage
+//
+// ```
+// _, _, _ : cabinet(type, noise, pedal, mode, depth, rate, shape, volume) : _, _
+// ```
+//
+// Where:
+//
+// * `type`: the instrument, from 0 to 3, the same as for `tine`
+// * `noise`: the noise of the pedal, from 0 to 127
+// * `pedal`: the sustain pedal, from 0 to 1
+// * `mode`, `depth`, `rate`, `shape`: the vibrato: see `vibrato`
+// * `volume`: in decibels
+//
+// The inputs are the sums of the three outputs of the voices.
+//
+// #### Test
+//
+// ```
+// fl = library("forklift.lib");
+// cabinet_test = fl.tine.voice(60, 0.8, 1, 0, 0, 0) : fl.cabinet(1, 48, 0, 1, 100, 90, 0, 0);
+// ```
+//------------------------------------------------------------------------------------------
+declare cabinet author "Grame, after Frodhes by Leonardo Mirabal and its JSFX port by chmaha";
+declare cabinet license "GPL-3.0-only";
+cabinet(type, noise, pedal, mode, depth, rate, shape, volume) = \(sound, side, ringing).((amplifier(sound + pedalNoise(noise, pedal, ringing), side) ~ _) : !, _, _)
+    : *(gain), *(gain) with {
+  gain = loop ~ _ with { loop(g) = ba.if(_first, wanted, g + 0.002 * (wanted - g)); wanted = ba.db2linear(volume); };
+  // The level that the lamp of the vibrato sees comes back from the output.
+  amplifier(sound, side, level) = lamp, l, r with {
+    middle = sound : body(type);
+    apart = side : body(type);
+    gains = vibrato(mode, depth, rate, shape, level);
+    moved(i) = _out(i, gains);
+    l = middle * moved(0) + apart * (moved(0) + moved(1)) / 2;
+    r = middle * moved(1) - apart * (moved(0) + moved(1)) / 2;
+    turn = ba.time % (8 * _tile) == 7 * _tile;
+    peak = loop ~ _ with { loop(p) = max(ba.if(turn, 0, p), max(abs(l), abs(r))); };
+    lamp = (turn, peak') : ondemand(\(p).(si.smooth(1 - 1.0 / 32, min(1, p))));
+  };
+};

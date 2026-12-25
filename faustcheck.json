@@ -1,0 +1,57 @@
+{
+  "includes": [
+    "dsp"
+  ],
+  "faustprobe": "rust",
+  "cases": [
+    {
+      "dsp": "dsp/tine.dsp"
+    },
+    {
+      "dsp": "tests/note.dsp",
+      "options": {
+        "pitch": {
+          "notes": "33,45,57,69,81,93"
+        },
+        "clicks": {
+          "hold": {
+            "gate": 1
+          },
+          "controls": "/(pedal|Decay|Release|Noise|Spread)$"
+        }
+      }
+    },
+    {
+      "dsp": "dsp/cabinet.dsp",
+      "options": {
+        "clicks": {
+          "hold": {
+            "Vibrato": 2,
+            "Vibrato_Shape": 100
+          }
+        }
+      }
+    }
+  ],
+  "options": {
+    "extremes": {
+      "faust": "faust-rs"
+    },
+    "jumps": {
+      "faust": "faust-rs"
+    },
+    "reinit": {
+      "faust": "faust-rs"
+    },
+    "long": {
+      "faust": "faust-rs"
+    },
+    "sr": {
+      "faust": "faust-rs"
+    },
+    "precision": {
+      "faust": "faust-rs"
+    }
+  },
+  "baselines": {}
+}

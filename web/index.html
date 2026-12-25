@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#111417">
+<meta name="description" content="A physically modelled tine electric piano of the 1970s, played in the browser: the Faust port of Frodhes and of its JSFX port Fork Lift.">
+<title>Faust Forklift</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='8' fill='%23111417'/%3E%3Cpath d='M8 12h24' stroke='%23b08d57' stroke-width='7' stroke-linecap='round'/%3E%3Cpath d='M8 24h20' stroke='%23d5dce2' stroke-width='3' stroke-linecap='round'/%3E%3Ccircle cx='31' cy='30' r='4' fill='%2338bba8'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Faust Forklift <small>version 0.5.0</small></h1>
+  <span id="status" role="status">Audio is off</span>
+  <a id="source" href="https://github.com/sletz/faust-forklift">GitHub</a>
+  <button id="audio" class="lit">Start audio</button>
+</header>
+<main>
+  <section id="lid">
+    <canvas id="tines" aria-label="The tines that ring, one for each key"></canvas>
+    <div id="panel">
+      <div id="instrument">
+        <div class="choice" id="type" role="radiogroup" aria-label="Instrument"></div>
+        <button id="range" aria-pressed="false" title="The instrument has 73 keys, E1 to E7">88 keys</button>
+      </div>
+      <fieldset id="tine-knobs"><legend>Tines</legend></fieldset>
+      <fieldset id="case-knobs"><legend>Case</legend></fieldset>
+      <fieldset id="vibrato-knobs"><legend>Vibrato</legend><div class="choice" id="vibrato" role="radiogroup" aria-label="Vibrato"></div></fieldset>
+    </div>
+  </section>
+  <section id="keys" aria-label="Keyboard"></section>
+  <nav>
+    <button id="pedal" aria-pressed="false" title="Hold it, or the space bar">Pedal</button>
+    <button id="demo" aria-pressed="false">Demo</button>
+    <button id="midi" aria-pressed="false" title="Plays from a MIDI keyboard">MIDI</button>
+    <button id="reset" title="Every knob back to its first place">Reset knobs</button>
+    <button id="panic" title="All keys up (Escape)">Panic</button>
+  </nav>
+</main>
+<footer>
+  <p>Computer keyboard: white keys <kbd>A S D F G H J K L</kbd>, black keys <kbd>W E T Y U O P</kbd> (by position), octave <kbd>1</kbd> <kbd>2</kbd>, pedal <kbd>space</kbd>. The lower you press a key, the harder it strikes. A <strong>MIDI</strong> keyboard plays with its velocity and the speed of its release, and its pedal can stay half way down. A knob turns when you drag it up or down; a double click puts it back.</p>
+  <p>Stage, Suitcase, Early Felt and Bell Dyno are four instruments, not settings of the knobs: these stay where they are, and act on the one that you choose. Tone, Bark, Bell, Hammer and Tune act on the next notes, Decay and Release also on those that ring.</p>
+  <p>Nothing is sampled: each note computes a steel tine with its tone bar, the blow of the hammer, the damper and the magnetic pickup, and all of them go through the amplifier and its vibrato. The DSP is <a href="https://faust.grame.fr">Faust</a> compiled to WebAssembly by faust-rs, a port of <a href="https://github.com/leonardoMirabal/frodhes">Frodhes</a> by Leonardo Mirabal and of its JSFX version, Fork Lift, in <a href="https://github.com/chmaha/DSP-Ports-JSFX">DSP-Ports-JSFX</a> by chmaha (GPL-3.0). It is not affiliated with the makers of the instruments that it models. The sources, the library and the plugin are on <a href="https://github.com/sletz/faust-forklift">GitHub</a>.</p>
+</footer>
+<script type="module" src="app.js"></script>
+</body>
+</html>

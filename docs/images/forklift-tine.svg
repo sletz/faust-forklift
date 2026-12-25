@@ -1,0 +1,132 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 606" font-family="Helvetica, Arial, sans-serif" role="img" aria-labelledby="title desc">
+  <title id="title">The tine, its hammer, its damper and its pickup</title>
+  <desc id="desc">From the side: a steel tine and a heavy tone bar are held by the same block. A hammer strikes the tine from below, a damper stops it from below, and its tip swings before a magnetic pickup. Seen from the pickup: the tip at rest is below the axis of the pole, and its swing crosses it. At the bottom: the flux for each place of the tine, and the force of a soft and of a hard blow.</desc>
+  <style>
+    text { font-size: 13px }
+    .bt { font-size: 16px; font-weight: bold }
+    .t { font-size: 14.5px; font-weight: bold }
+    .rate { font-style: italic }
+    .l { font-size: 12px }
+    .k, .f { font-family: Menlo, Consolas, monospace; font-size: 11.5px }
+    .k { font-weight: bold }
+    .box { stroke-width: 1.2 }
+    .key { stroke-width: 2.2 }
+    .s { fill: none; stroke-width: 1.8 }
+    .w, .cell, .o { fill: none; stroke-width: 1.7; stroke-linejoin: round; stroke-linecap: round }
+    .o { stroke-width: 2.8 }
+    .c { fill: none; stroke-width: 1.6; stroke-dasharray: 5 4 }
+    .thin { fill: none; stroke-width: 1 }
+    .steel, .brass, .felt { stroke-width: 1.2 }
+    .ghost { fill: none; stroke-width: 1.4; stroke-dasharray: 5 4 }
+    .page { fill: #ffffff; stroke: #d0d7de }
+    text { fill: #24292f }
+    .quiet, .rate, .l, .f { fill: #57606a }
+    .k { fill: #0b7a6b }
+    .b1 { fill: #fdf0e2 } .b2 { fill: #e2f3f0 } .b3 { fill: #e6eff9 } .b4 { fill: #f0ebf7 }
+    .box { fill: #ffffff; stroke: #6e7781 }
+    .key { stroke: #24292f }
+    .s, .w, .o { stroke: #24292f }
+    .c, .cell { stroke: #0b7a6b }
+    .thin { stroke: #57606a }
+    .is { fill: #24292f } .ic { fill: #0b7a6b }
+    .steel { fill: #9aa5af; stroke: #24292f } .brass { fill: #d9a94a; stroke: #24292f }
+    .felt { fill: #c9b8a2; stroke: #24292f } .ghost { stroke: #0b7a6b } .glow { fill: #bfe6df }
+    .on { fill: #24292f; font-weight: bold }
+    @media (prefers-color-scheme: dark) {
+    .page { fill: #0d1117; stroke: #30363d }
+    text { fill: #e6edf3 }
+    .quiet, .rate, .l, .f { fill: #9da7b1 }
+    .k { fill: #4fd1bd }
+    .b1 { fill: #33241a } .b2 { fill: #12302c } .b3 { fill: #172536 } .b4 { fill: #271f36 }
+    .box { fill: #161b22; stroke: #6e7681 }
+    .key { stroke: #e6edf3 }
+    .s, .w, .o { stroke: #e6edf3 }
+    .c, .cell { stroke: #4fd1bd }
+    .thin { stroke: #9da7b1 }
+    .is { fill: #e6edf3 } .ic { fill: #4fd1bd }
+    .steel { fill: #8c96a0; stroke: #e6edf3 } .brass { fill: #c9973a; stroke: #e6edf3 }
+    .felt { fill: #8a7965; stroke: #e6edf3 } .ghost { stroke: #4fd1bd } .glow { fill: #1d5a51 }
+    .on { fill: #24292f; font-weight: bold }
+    }
+  </style>
+  <defs>
+    <marker id="s" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="is"/></marker>
+    <marker id="c" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="ic"/></marker>
+  </defs>
+  <rect x="0.5" y="0.5" width="999" height="605" rx="12" class="page"/>
+  <rect x="10" y="314" width="980" height="280" rx="10" class="b2"/>
+  <text x="34" y="34" class="bt" text-anchor="start">From the side</text>
+  <path d="M150 158 C 300 158, 440 146, 566 116" class="ghost"/>
+  <path d="M150 166 C 300 166, 440 178, 566 208" class="ghost"/>
+  <path d="M112 84 h296 a5 5 0 0 1 5 5 v10 a5 5 0 0 1 -5 5 h-262 v26 h-34 z" class="brass"/>
+  <rect x="76" y="126" width="74" height="72" rx="4" class="steel"/>
+  <rect x="136" y="158.500" width="430" height="7" rx="1.5" class="steel"/>
+  <path d="M494 152 l6 20 M500 152 l6 20 M506 152 l6 20 M512 152 l6 20" class="s"/>
+  <text x="424" y="92" class="t" text-anchor="start">tone bar</text>
+  <text x="424" y="108" class="k" text-anchor="start">ratio, push</text>
+  <text x="113" y="218" class="l" text-anchor="middle">block</text>
+  <path d="M518 74 L506 148" class="thin"/>
+  <text x="518" y="68" class="l" text-anchor="middle">tuning spring</text>
+  <path d="M222 214 C 222 196, 262 196, 262 214 L 258 226 L 226 226 z" class="felt"/><rect x="235" y="226" width="14" height="40" class="brass"/>
+  <path d="M242 192 L242 174" class="s" marker-end="url(#s)"/>
+  <text x="212" y="236" class="t" text-anchor="end">hammer</text>
+  <text x="212" y="253" class="k" text-anchor="end">force, haste</text>
+  <rect x="368" y="214" width="58" height="14" rx="3" class="felt"/><path d="M397 228 V252 H440" class="w"/>
+  <path d="M397 208 L397 176" class="s" marker-end="url(#s)"/>
+  <text x="450" y="245" class="t" text-anchor="start">damper</text>
+  <text x="450" y="262" class="k" text-anchor="start">stopped, settle</text>
+  <path d="M560 140 H 700" class="thin" stroke-dasharray="7 3 2 3"/>
+  <path d="M586 135 L604 124 H662 V156 H604 L586 145 z" class="steel"/><rect x="616" y="106" width="34" height="68" rx="3" class="brass"/>
+  <path d="M622 108 v64 M628 108 v64 M633 108 v64 M638 108 v64 M644 108 v64" class="thin"/>
+  <text x="633" y="194" class="t" text-anchor="middle">pickup</text>
+  <text x="633" y="210" class="k" text-anchor="middle">flux</text>
+  <text x="748" y="34" class="bt" text-anchor="start">Seen from the pickup</text>
+  <circle cx="826" cy="140" r="62" class="glow"/><circle cx="826" cy="140" r="30" class="steel"/>
+  <path d="M752 140 H900" class="thin" stroke-dasharray="7 3 2 3"/>
+  <path d="M826 82 V242" class="ghost" marker-start="url(#c)" marker-end="url(#c)"/>
+  <circle cx="826" cy="162" r="6.500" class="ic"/>
+  <path d="M836 162 H906" class="thin"/>
+  <path d="M900 140 V162" class="thin" marker-start="url(#s)" marker-end="url(#s)"/>
+  <text x="912" y="148" class="k" text-anchor="start">rest, tone</text>
+  <text x="912" y="164" class="k" text-anchor="start">away</text>
+  <text x="838" y="236" class="k" text-anchor="start">swing, bark</text>
+  <text x="746" y="146" class="l" text-anchor="end">axis</text>
+  <text x="34" y="292" class="d" text-anchor="start">A note is round when the tine stays on one side of the axis. When it swings across, the flux goes up and down twice in a period: this is the bark.</text>
+  <text x="34" y="340" class="t" text-anchor="start">The law of the pickup</text>
+  <text x="190" y="340" class="d" text-anchor="start">the flux, for a tine at so many gaps from the axis</text>
+  <rect x="52" y="358" width="500" height="182" class="box"/>
+  <path d="M52 503.0 H552 M114.5 540 v-5 M177.0 540 v-5 M239.5 540 v-5 M302.0 540 v-5 M364.5 540 v-5 M427.0 540 v-5 M489.5 540 v-5" class="thin"/>
+  <path d="M302.0 358 V540" class="thin" stroke-dasharray="7 3 2 3"/>
+  <path d="M52.0 511.8 L57.0 512.1 L62.0 512.4 L67.0 512.8 L72.0 513.1 L77.0 513.5 L82.0 513.8 L87.0 514.2 L92.0 514.6 L97.0 515.0 L102.0 515.5 L107.0 515.9 L112.0 516.4 L117.0 516.9 L122.0 517.4 L127.0 517.9 L132.0 518.4 L137.0 518.9 L142.0 519.5 L147.0 520.0 L152.0 520.5 L157.0 521.1 L162.0 521.6 L167.0 522.0 L172.0 522.4 L177.0 522.7 L182.0 522.9 L187.0 522.9 L192.0 522.7 L197.0 522.3 L202.0 521.5 L207.0 520.3 L212.0 518.5 L217.0 516.0 L222.0 512.8 L227.0 508.5 L232.0 503.1 L237.0 496.5 L242.0 488.4 L247.0 478.9 L252.0 467.9 L257.0 455.7 L262.0 442.5 L267.0 428.9 L272.0 415.3 L277.0 402.4 L282.0 390.8 L287.0 381.2 L292.0 374.0 L297.0 369.5 L302.0 368.0 L307.0 369.5 L312.0 374.0 L317.0 381.2 L322.0 390.8 L327.0 402.4 L332.0 415.3 L337.0 428.9 L342.0 442.5 L347.0 455.7 L352.0 467.9 L357.0 478.9 L362.0 488.4 L367.0 496.5 L372.0 503.1 L377.0 508.5 L382.0 512.8 L387.0 516.0 L392.0 518.5 L397.0 520.3 L402.0 521.5 L407.0 522.3 L412.0 522.7 L417.0 522.9 L422.0 522.9 L427.0 522.7 L432.0 522.4 L437.0 522.0 L442.0 521.6 L447.0 521.1 L452.0 520.5 L457.0 520.0 L462.0 519.5 L467.0 518.9 L472.0 518.4 L477.0 517.9 L482.0 517.4 L487.0 516.9 L492.0 516.4 L497.0 515.9 L502.0 515.5 L507.0 515.0 L512.0 514.6 L517.0 514.2 L522.0 513.8 L527.0 513.5 L532.0 513.1 L537.0 512.8 L542.0 512.4 L547.0 512.1 L552.0 511.8" class="s" opacity="0.55"/>
+  <path d="M52.0 517.5 L57.0 518.0 L62.0 518.5 L67.0 519.1 L72.0 519.6 L77.0 520.2 L82.0 520.8 L87.0 521.4 L92.0 522.1 L97.0 522.7 L102.0 523.4 L107.0 524.1 L112.0 524.9 L117.0 525.6 L122.0 526.3 L127.0 527.1 L132.0 527.8 L137.0 528.5 L142.0 529.2 L147.0 529.8 L152.0 530.3 L157.0 530.7 L162.0 530.9 L167.0 530.9 L172.0 530.6 L177.0 530.0 L182.0 528.9 L187.0 527.2 L192.0 524.8 L197.0 521.6 L202.0 517.3 L207.0 512.0 L212.0 505.4 L217.0 497.5 L222.0 488.4 L227.0 478.1 L232.0 466.9 L237.0 455.0 L242.0 443.0 L247.0 431.1 L252.0 419.7 L257.0 409.3 L262.0 400.0 L267.0 391.9 L272.0 385.1 L277.0 379.6 L282.0 375.2 L287.0 372.0 L292.0 369.7 L297.0 368.4 L302.0 368.0 L307.0 368.4 L312.0 369.7 L317.0 372.0 L322.0 375.2 L327.0 379.6 L332.0 385.1 L337.0 391.9 L342.0 400.0 L347.0 409.3 L352.0 419.7 L357.0 431.1 L362.0 443.0 L367.0 455.0 L372.0 466.9 L377.0 478.1 L382.0 488.4 L387.0 497.5 L392.0 505.4 L397.0 512.0 L402.0 517.3 L407.0 521.6 L412.0 524.8 L417.0 527.2 L422.0 528.9 L427.0 530.0 L432.0 530.6 L437.0 530.9 L442.0 530.9 L447.0 530.7 L452.0 530.3 L457.0 529.8 L462.0 529.2 L467.0 528.5 L472.0 527.8 L477.0 527.1 L482.0 526.3 L487.0 525.6 L492.0 524.9 L497.0 524.1 L502.0 523.4 L507.0 522.7 L512.0 522.1 L517.0 521.4 L522.0 520.8 L527.0 520.2 L532.0 519.6 L537.0 519.1 L542.0 518.5 L547.0 518.0 L552.0 517.5" class="cell"/>
+  <path d="M207.3 512.0 V540 M306.7 368.4 V540" class="thin"/>
+  <path d="M185.5 527.7 V540 M328.5 380.9 V540" class="ghost"/>
+  <circle cx="257.0" cy="409.3" r="4.500" class="ic"/>
+  <text x="114.5" y="555" class="l" text-anchor="middle">-3</text>
+  <text x="177.0" y="555" class="l" text-anchor="middle">-2</text>
+  <text x="239.5" y="555" class="l" text-anchor="middle">-1</text>
+  <text x="302.0" y="555" class="l" text-anchor="middle">0</text>
+  <text x="364.5" y="555" class="l" text-anchor="middle">1</text>
+  <text x="427.0" y="555" class="l" text-anchor="middle">2</text>
+  <text x="489.5" y="555" class="l" text-anchor="middle">3</text>
+  <path d="M426 378 h24" class="cell"/>
+  <text x="456" y="382" class="l" text-anchor="start">keys 33 to 95</text>
+  <path d="M426 396 h24" class="s" opacity="0.55"/>
+  <text x="456" y="400" class="l" text-anchor="start">the others: far</text>
+  <text x="34" y="576" class="d" text-anchor="start">The dot: the middle C at rest. Its swing for the velocities 40 (thin) and 120 (dashes).</text>
+  <text x="612" y="340" class="t" text-anchor="start">The blow of the hammer</text>
+  <text x="790" y="340" class="d" text-anchor="start">its force on the middle C</text>
+  <rect x="632" y="358" width="330" height="182" class="box"/>
+  <path d="M742.0 540 v-5 M852.0 540 v-5" class="thin"/>
+  <path d="M632.0 539.4 L634.7 535.8 L637.4 528.5 L640.0 519.3 L642.7 508.8 L645.4 497.4 L648.1 485.6 L650.7 473.6 L653.4 461.9 L656.1 450.8 L658.8 440.2 L661.5 430.5 L664.1 421.7 L666.8 413.7 L669.5 406.5 L672.2 400.0 L674.8 394.3 L677.5 389.4 L680.2 385.3 L682.9 382.1 L685.5 380.0 L688.2 378.9 L690.9 378.9 L693.6 380.0 L696.3 382.3 L698.9 385.7 L701.6 390.1 L704.3 395.6 L707.0 401.9 L709.6 408.8 L712.3 416.0 L715.0 423.5 L717.7 430.8 L720.4 438.1 L723.0 445.0 L725.7 451.7 L728.4 457.9 L731.1 463.7 L733.7 469.1 L736.4 474.1 L739.1 478.8 L741.8 483.1 L744.4 487.2 L747.1 491.1 L749.8 494.8 L752.5 498.5 L755.2 502.0 L757.8 505.4 L760.5 508.7 L763.2 511.9 L765.9 515.0 L768.5 518.0 L771.2 520.9 L773.9 523.6 L776.6 526.2 L779.3 528.6 L781.9 530.8 L784.6 532.8 L787.3 534.6 L790.0 536.2 L792.6 537.6 L795.3 538.7 L798.0 539.5 L800.7 539.9 L803.4 540.0" class="cell"/>
+  <path d="M632.0 540.0 L636.7 539.9 L641.3 539.7 L646.0 539.4 L650.6 539.0 L655.3 538.7 L659.9 538.2 L664.6 537.8 L669.2 537.4 L673.9 536.9 L678.5 536.4 L683.2 536.0 L687.8 535.5 L692.5 535.0 L697.1 534.6 L701.8 534.1 L706.4 533.7 L711.1 533.3 L715.7 533.0 L720.4 532.6 L725.0 532.4 L729.7 532.1 L734.3 532.0 L739.0 531.8 L743.6 531.7 L748.3 531.6 L752.9 531.6 L757.6 531.6 L762.2 531.7 L766.9 531.8 L771.5 532.0 L776.2 532.2 L780.8 532.4 L785.5 532.6 L790.1 532.9 L794.8 533.2 L799.4 533.5 L804.1 533.9 L808.7 534.2 L813.4 534.6 L818.0 534.9 L822.7 535.3 L827.3 535.6 L832.0 536.0 L836.6 536.3 L841.3 536.7 L845.9 537.0 L850.6 537.3 L855.2 537.6 L859.9 537.9 L864.5 538.2 L869.2 538.4 L873.8 538.6 L878.5 538.9 L883.1 539.0 L887.8 539.2 L892.4 539.4 L897.1 539.5 L901.7 539.6 L906.4 539.8 L911.0 539.8 L915.7 539.9 L920.3 540.0 L925.0 540.0 L929.6 540.0" class="s"/>
+  <text x="790" y="420" class="l" text-anchor="start">velocity 120</text>
+  <text x="790" y="437" class="l" text-anchor="start">1.6 ms: the high partials ring</text>
+  <text x="790" y="494" class="l" text-anchor="start">velocity 24</text>
+  <text x="790" y="511" class="l" text-anchor="start">2.7 ms, and 19 times weaker</text>
+  <text x="632.0" y="555" class="l" text-anchor="middle">0</text>
+  <text x="742.0" y="555" class="l" text-anchor="middle">1 ms</text>
+  <text x="852.0" y="555" class="l" text-anchor="middle">2 ms</text>
+  <text x="962.0" y="555" class="l" text-anchor="middle">3 ms</text>
+  <text x="612" y="576" class="d" text-anchor="start">The knob &quot;hammer&quot; makes the tip softer or harder.</text>
+</svg>
