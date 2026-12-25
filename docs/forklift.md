@@ -63,7 +63,7 @@ This function is faust-rs only.
 
 #### Usage
 
-```
+```faust
 tine.voice(key, velocity, gate, pedal, strike, off) : _, _, _
 ```
 
@@ -128,7 +128,7 @@ The noises, for the middle of the knob `noise`:
 
 #### Example
 
-```
+```faust
 // a soft suitcase, that rings for a shorter time
 fl = library("forklift.lib");
 mine = fl.tine[type = 1; hammer = 40; ring(key, m) = 0.5 * fl.tine.ring(key, m);];
@@ -137,7 +137,7 @@ process = mine.voice(hslider("key", 60, 21, 108, 1), 0.8, button("gate"), 0, 0, 
 
 #### Test
 
-```
+```faust
 fl = library("forklift.lib");
 tine_test = fl.tine.voice(60, 0.8, 1, 0, 0, 0);
 ```
@@ -160,7 +160,7 @@ This function is faust-rs only.
 
 #### Usage
 
-```
+```faust
 pedalNoise(noise, pedal, ringing) : _
 ```
 
@@ -172,7 +172,7 @@ Where:
 
 #### Test
 
-```
+```faust
 fl = library("forklift.lib");
 ba = library("basics.lib");
 pedalNoise_test = fl.pedalNoise(100, ba.beat(120) : +~%(2), 0);
@@ -187,7 +187,7 @@ sound goes from one to another in 23 ms.
 
 #### Usage
 
-```
+```faust
 _ : body(type) : _
 ```
 
@@ -197,7 +197,7 @@ Where:
 
 #### Test
 
-```
+```faust
 fl = library("forklift.lib");
 os = library("oscillators.lib");
 body_test = os.sawtooth(220) : fl.body(1);
@@ -215,7 +215,7 @@ This function is faust-rs only.
 
 #### Usage
 
-```
+```faust
 vibrato(mode, depth, rate, shape, level) : _, _
 ```
 
@@ -230,7 +230,7 @@ Where:
 
 #### Test
 
-```
+```faust
 fl = library("forklift.lib");
 vibrato_test = fl.vibrato(1, 100, 100, 100, 0.1);
 ```
@@ -246,7 +246,7 @@ This function is faust-rs only.
 
 #### Usage
 
-```
+```faust
 _, _, _ : cabinet(type, noise, pedal, mode, depth, rate, shape, volume) : _, _
 ```
 
@@ -262,7 +262,7 @@ The inputs are the sums of the three outputs of the voices.
 
 #### Test
 
-```
+```faust
 fl = library("forklift.lib");
 cabinet_test = fl.tine.voice(60, 0.8, 1, 0, 0, 0) : fl.cabinet(1, 48, 0, 1, 100, 90, 0, 0);
 ```
