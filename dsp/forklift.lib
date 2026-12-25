@@ -57,12 +57,14 @@ aa = library("aanl.lib");
 ft = library("forklifttables.lib");
 
 //****************************** Internal: helpers ******************************
+// The output k of a block, and the place k of a list
 _out(k, block) = block : ba.selector(k, outputs(block));
 _nth(k, list) = ba.take(k + 1, list);
 _sq(x) = x * x;
 _mix(a, b, t) = a + (b - a) * t;
 _first = 1 - 1'; // 1 at the first sample
 _moved(x) = x != x';
+// `_hold`: x as it was the last time that `on` was 1; `_countdown`: n when `on` is 1, then one less at each sample, down to 0
 _hold(on, x) = loop ~ _ with { loop(y) = ba.if(on, x, y); };
 _countdown(on, n) = loop ~ _ with { loop(c) = ba.if(on, n, max(0, c - 1)); };
 // Straight lines between the points (x0, y0, x1, y1, ...), flat before the first and after the last.
@@ -196,6 +198,7 @@ tine = environment {
   spread = 0;
   tune = 0;
   // What each of the four instruments changes: the place of the pickup, the swing, the level, the high partials, the tips
+  // gaps, ratio, ratio (another one for the keys whose pickup is far), ratio, ratio: a value for each instrument
   typeShift = _pick((0, -0.05, -0.2, 0.1), type);
   typeSwing = _pick((1, 1.35, 0.75, 1.1), type);
   typeOutput(far) = _pick((1, 0.49507, 0.74979, 1.36021), type) * ba.if(far, _pick((1, 1.03513, 1.1617, 0.94412), type), 1);
@@ -208,24 +211,29 @@ tine = environment {
   stopped(key, m) = _ofKey(ft.stopped, key, m);
   push(key, m) = _ofKey(ft.push, key, m);
   hardening(key) = ba.if(key < 48, (ft.hardening, aa.clip(0, 26, _place(key)) : rdtable) / _sq(max(1.0 / 16, swung)) * ba.if(far(key), 4, 1), 0);
+  // the knobs double or halve: `bark` in 64 steps, `hammer` in 128
   swung = pow(2, (bark - 64) / 64) * typeSwing;
   // The hammer
   tips = pow(2, (hammer - 64) / 128) * typeHammer;
   force(key, v) = min(1, tips * _between(ft.force, 10 * _place(key), 9, _anchor(v)));
   haste(key, v) = tips * _between(ft.haste, 10 * _place(key), 9, _anchor(v));
   // The damper
+  // in tiles of 0.73 ms: 7 to 10 in the bass, 5 in the treble
   settle(key) = ba.if(key < 48, 7 + min(3, int((50 - key) / 4)), ba.if(key < 72, 7, ba.if(key < 84, 6, 5)));
   // The pickup
   far(key) = (key < 33) | (key > 95);
   rest = -0.3;
   nearest = -0.09375;
+  // e is in octaves: 45 times in the bass, 1 in the treble; and more for a soft note, down to the velocity 40
   swing(key, v) = pow(2, e + 1.6 * min(1, e / 2) * log(100 / max(40, v)) / log(2)) with { e = _lines((28, 5.5, 40, 5, 52, 4, 64, 2, 76, 1, 88, 0), key); };
   away(key) = _lines((64, 2.4, 76, 2.7, 88, 3), key);
+  // The pole has two edges, r gaps away from its axis on each side: the flux is the difference of what each lets through, 1 on the axis.
   flux(far, u) = (edge(u + r) - edge(u - r)) / (2 * edge(r)) with { edge(x) = x / (x * x + 1); r = ba.if(far, 0.5, 1); };
   reach = sqrt(32);
   output(key, v) = (ft.output, _place(key) : rdtable) * typeOutput(far(key)) * pow(2, (64 - bark) / 64) * ba.if(tone > 64, louder, 1) with {
     // Nearer the axis, the fundamental falls: this keeps the level.
     louder = level(axis(key, 0)) / max(3e-5, level(axis(key, 1)));
+    // `ft.offAxis`: 67 places from -0.5625 gap by 1/128, for a soft and a hard note, for the four instruments, near and far
     level(u) = _mix(at(0), at(1), hard) with { at(k) = _between(ft.offAxis, 67 * (2 * (4 * (1 - far(key)) + type) + k), 66, aa.clip(0, 66, 128 * (u + 0.5625))); };
     hard = _sq(max(0, v - 40) / 87);
   };
@@ -247,23 +255,29 @@ tine = environment {
   };
 
   //---- What a strike sets, computed once: the outputs of `design` ----
-  // `before` is the velocity of the first strike of a tine that still rings: the pickup does not move under it.
+  // `before` is the velocity of the first strike of a tine that still rings: the pickup does not move under it. The results: four numbers
+  // for each partial (its angle in a sample, its two times, what it takes from the hammer), then the six that `voice` names `harder` to
+  // `fall`.
   design(key, v, before) = par(m, PARTIALS, partial(m)), hardening(key), k, place / k, output(key, before) * tilt / k,
       aa.clip(-1, 1, (2 * key - 129) * spread / (87 * 127)), settle(key) with {
     partial(m) = 2 * ma.PI * frequency(key) * ratio(key, m) / ma.SR, ring(key, m), stopped(key, m), push(key, m) * swung * bells(m) * 44100 / ma.SR * (frequency(key) * ratio(key, m) < 0.48 * ma.SR);
+    // the knob "bell" is for the partials 2 and 3, the high ones of the tine
     bells(0) = 1;
     bells(1) = 1;
     bells(m) = typeBell * pow(2, (bell - 64) / 32);
+    // k: the swing in gaps for a motion of 1; `place`: the tine at rest, in gaps, further from the axis in the treble
     k = swing(key, before);
     place = axis(key, 1) + (away(key) - 1) * min(0, (rest + typeShift) * ba.if(far(key), 0.5, 1));
     // The slope of the flux at both places: this keeps the level of a small swing.
     tilt = ba.if(abs(slope(place)) > 1e-6, aa.clip(0.25, 2.5, slope(axis(key, 1)) / slope(place)), 1);
     slope(u) = flux(far(key), u + 0.001) - flux(far(key), u - 0.001);
   };
-  // A partial turns by `angle` at each sample and falls by 60 dB in `t60` seconds: the two coefficients of its loop.
+  // A partial turns by `angle` at each sample and falls by 60 dB in `t60` seconds: the two coefficients of its loop. `r` is what is left of
+  // it after a sample.
   losses(angle, t60, longer) = sqrt(_sq(1 - r) + 4 * r * _sq(sin(angle / 2))), 1 - r * r with { r = pow(10, -3 * longer / (t60 * ma.SR)); };
 
   voice(key, velocity, gate, pedal, strike, off) = (play ~ si.bus(3)) : !, !, !, _, _, _ with {
+    // `held`: the key is down; `on`: the strike; `up`: the key goes up. The last two are 1 for one sample.
     held = gate > 0;
     on = held & ((held' == 0) | _moved(strike));
     struckKey = _hold(on, key);
@@ -275,6 +289,8 @@ tine = environment {
     play(rang, struck, was) = rings, blowing, left, sound, side, ba.if(rings, left, 0) with {
       fresh = on & ((rang == 0) | _moved(struckKey));     // a tine at rest
       set = (on, key, v, _hold(fresh, v)) : ondemand(design);
+      // The six results that are not of a partial: how a large swing raises the pitch, the swing, the place at rest, the level, the pan,
+      // and how many tiles the damper takes to fall
       other(i) = _out(4 * PARTIALS + i, set);
       harder = other(0); k = other(1); place = other(2); gain = other(3); pan = other(4); fall = other(5);
 
@@ -286,7 +302,10 @@ tine = environment {
       turned = _moved(decay) | _moved(release);
       moved = on | turned | _moved(press);
       tiles = _hold(moved, ba.if(on, fall, ba.if(up, aa.clip(3, 16, int(fall * (1 + 0.4 * slowness) + 0.5)), ba.if(turned, 16, fall))));
+      // the first sample of a tile; the tiles begin again with each change
       tick = clock == 0 with { clock = loop ~ _ with { loop(c) = ba.if(moved, 0, (c + 1) * (c + 1 < _tile)); }; };
+      // the two coefficients of each partial, for the tine alone and for the tine under the damper; `now` goes in `tiles` steps
+      // to the mix of the two that `press` asks for
       ends = (on | turned, longer(decay), longer(release), par(m, PARTIALS, par(i, 3, _out(4 * m + i, set)))) : ondemand(both) with {
         both(free, damped) = par(m, PARTIALS, \(angle, a, b).(losses(angle, a, free), losses(angle, b, damped)));
       };
@@ -302,16 +321,20 @@ tine = environment {
       // The hammer, or the thud of the damper when it stops a tine that rings.
       thud = up & (damping > 0) & (noise > 0) & (struck == 0);
       blow = (on | thud, on, struckKey, v, was, firmness) : ondemand(choose) with {
+        // Its results: the key, the place of the velocity among the shapes of the table, how much of the contact a sample is (64 for all of
+        // it), the strength. The thud has the shape of the softest blow.
         choose(on, key, v, was, firmness) = key, ba.if(on, aa.clip(0, 7, (v - 8) / 16), 0), ba.if(on, haste(key, v), haste(key, 8) / tips) * 64 / ma.SR,
           ba.if(on, force(key, v), min(thudLevel * _noiseLevel(noise), 0.05 * was) * firmness);
       };
       strength = _out(3, blow);
       time = loop ~ _ with { loop(t) = ba.if(on | thud, 0, min(64, t + _out(2, blow))); };
       blowing = (strength > 0) & (time < 64);
+      // the force of the hammer in this sample
       push = (blowing, _out(0, blow), _out(1, blow), time) : ondemand(_blow) : *(strength * blowing);
 
       // The partials: each is a point that turns and falls. In the bass, a large swing makes the first one turn faster.
       state = par(m, PARTIALS, loop(m) ~ (_, _)) with {
+        // x is the motion of the partial, y its other half, a quarter of a turn away: the force enters by y, the losses too
         loop(m, x0, y0) = x1, y1 - _out(2 * m + 1, now) * y1 - e * x1 with {
           x = x0 * (1 - fresh);
           y = y0 * (1 - fresh);
@@ -325,6 +348,7 @@ tine = environment {
       motion = state : par(m, PARTIALS, (_, !)) :> _;
 
       // What is left of the strike. A tine stops when nobody hears it any more.
+      // once a tile, the sum of the amplitudes, and the largest since the strike
       meter = (tick, on, state) : ondemand(\(on).(si.bus(2 * PARTIALS) : par(m, PARTIALS, \(x, y).(sqrt(x * x + y * y))) :> _ <: _, most(on))) with {
         most(on, a) = loop ~ _ with { loop(p) = max(a, ba.if(on, 0, p)); };
       };
@@ -334,9 +358,11 @@ tine = environment {
       rings = blowing | (_countdown(on, 2 * _tile) > 0) | (rubbing > 0) | (level > 5e-6);
 
       // The pickup hears the change of the flux. A strike can also move the pickup, when a knob was turned.
+      // from the motion to gaps from the axis; what the pickup hears is the difference between two samples, at the pace of 44.1 kHz
       near(x) = aa.clip(0 - reach, reach, k * (x + place));
       seen = flux(far(struckKey), near(motion));
       before = (on, far(struckKey), near(motion' * (1 - fresh))) : ondemand(flux);
+      // the level goes from the one of the strike before to its own in 8 tiles, 6 ms
       drive = loop ~ _ with {
         loop(g) = _mix(start, gain, min(1, (1 + since) / (8 * _tile))) with { start = _hold(on, ba.if(fresh, gain, g)); };
         since = loop ~ _ with { loop(n) = ba.if(on, 0, min(n + 1, 8 * _tile)); };
@@ -346,6 +372,7 @@ tine = environment {
       // The felt of the damper on the tine, for 8 ms.
       rubbing = _countdown(up & (damping > 0) & (noise > 0), int(353 * ma.SR / 44100 + 0.5));
       felt = (rubbing > 0, int(struckKey)) : ondemand(rustle) : *((rubbing > 0) * feltLevel * _noiseLevel(noise) * _hold(up, min(1, 2 * was))) with {
+        // a noise: whole numbers of 32 bits that overflow, from a seed for each key; then a low-pass filter
         rustle(key) = (loop ~ _) / 2147483648.0 : \(x).(si.smooth(1 - _slowed(0.125), x)) with { loop(r) = ba.if(_first, 44257 * (key + 1), r) * 1664525 + 1013904223; };
       };
 
@@ -394,6 +421,7 @@ pedalNoise(noise, pedal, ringing) = rustle * (rest > 0) * loudness * pow(0.75, i
   rest = _countdown(start, length);
   played = length - rest;
   loudness = _hold(start, 0.01611 * _noiseLevel(noise) * ba.if(ringing > 0, min(1, ringing / 4), 1));
+  // a new number every other sample; 10 ms in all, a quarter weaker in each tile
   rustle = ((rest > 0) & ((played & 1) == 0)) : ondemand(white : \(x).(si.smooth(1 - _slowed(0.125), x)));
   white = (loop ~ _) >> 16 : /(32768.0) with { loop(r) = ba.if(_first, 625341585, r) * 1664525 + 1013904223; };
 };
@@ -427,6 +455,7 @@ body(type) = _ <: par(i, 4, chain(i) * weight(i)) :> _ with {
   chain(1) = fi.svf.lp(4500, 1.3) : fi.svf.bell(250, 0.7, 3.5) : fi.svf.hs(5500, 0.7, -5);
   chain(2) = fi.svf.lp(3200, 0.8) : fi.svf.bell(300, 0.8, 1.5);
   chain(3) = fi.svf.lp(7000, 1.3) : fi.svf.ls(150, 0.7, -2) : fi.svf.hs(3500, 0.7, 6);
+  // The four filters always run. Another instrument fades in, in 23 ms.
   weight(i) = loop ~ _ with { loop(w) = ba.if(_first, wanted, w + aa.clip(0 - step, step, wanted - w)); wanted = type == i; step = 1.0 / (32 * _tile); };
 };
 
@@ -464,18 +493,24 @@ declare vibrato license "GPL-3.0-only";
 vibrato(mode, depth, rate, shape, level) = (turn == 0, _tile, mode, depth, rate, shape, level) : ondemand(gains) : ramp, ramp with {
   turn = ba.time % _tile;
   ramp(from, to) = _mix(from, to, (turn + 1) / _tile);
+  // Two gains for each side: that of the tile before, 1 at the start, then the new one; `ramp` goes from one to the other in a tile.
   gains(tile, mode, depth, rate, shape, level) = left, right : par(i, 2, \(g).((g - 1)' + 1, g)) with {
+    // a turn is a period, from 0.5 to 12 Hz
     phase = (+(0.5 * pow(24, rate / 127) * tile / ma.SR) : ma.decimal) ~ _ : mem;
+    // `shape` goes from a sine to nearly a square until 64, by a gain and a clipping (`edge`); above, `lamp` goes from 0 to 1, and the wave
+    // is skewed
     lamp = max(0, shape - 64) * 520 / 32768;
     fall = 0.5 + 0.15 * lamp;                              // the part of the period where the gain falls
     skewed = ba.if(u < fall, 0.25 + 0.5 * u / fall, 0.75 + 0.5 * (u - fall) / (1 - fall)) with { u = ma.decimal(phase + 0.75); };
     edge = ba.if(shape > 64, (127 - shape) * 65 / 64, shape);
     wave = aa.clip(-1, 1, sin(2 * ma.PI * ba.if(shape > 64, skewed, phase)) * (1 + 7 * 258 * edge / 32768));
     deep = depth * (1 - lamp * level / 4);
+    // the pan: the two gains are the cosine and the sine of an angle, their power stays the same
     angle = 0.25 * ma.PI * (1 + wave * deep / 127);
     dip = deep * 258 / 32768;
     even = (1 - dip * (1 - wave) / 2) * (254 + deep) / 254;
-    // The gain of the lamp: it moves evenly in decibels, and its mean power is the one of the other.
+    // The gain of the lamp: it moves evenly in decibels, and its mean power is the one of the other. The mean of exp(x * cos) is a Bessel
+    // function, I0(x), computed by the first 14 terms of its series.
     deepest = 0 - log(max(1.0 / 32, 1 - dip));
     lit = exp(0 - deepest * (1 - wave) / 2) * (254 + deep) / 254 * sqrt((_sq(1 - dip / 2) + dip * dip / 8) / (exp(0 - deepest) * bessel(deepest)));
     bessel(x) = sum(n, 14, term(n)) with { term(0) = 1; term(n) = pow(x / 2, 2 * n) / _sq(ma_fact(n)); };
@@ -529,6 +564,7 @@ cabinet(type, noise, pedal, mode, depth, rate, shape, volume) = \(sound, side, r
     moved(i) = _out(i, gains);
     l = middle * moved(0) + apart * (moved(0) + moved(1)) / 2;
     r = middle * moved(1) - apart * (moved(0) + moved(1)) / 2;
+    // the peak of the output over 8 tiles, smoothed: the lamp follows the level, not the sound
     turn = ba.time % (8 * _tile) == 7 * _tile;
     peak = loop ~ _ with { loop(p) = max(ba.if(turn, 0, p), max(abs(l), abs(r))); };
     lamp = (turn, peak') : ondemand(\(p).(si.smooth(1 - 1.0 / 32, min(1, p))));
