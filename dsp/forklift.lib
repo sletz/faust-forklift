@@ -555,7 +555,7 @@ declare cabinet author "Grame, after Frodhes by Leonardo Mirabal and its JSFX po
 declare cabinet license "GPL-3.0-only";
 cabinet(type, noise, pedal, mode, depth, rate, shape, volume) = \(sound, side, ringing).((amplifier(sound + pedalNoise(noise, pedal, ringing), side) ~ _) : !, _, _)
     : *(gain), *(gain) with {
-  gain = loop ~ _ with { loop(g) = ba.if(_first, wanted, g + 0.002 * (wanted - g)); wanted = ba.db2linear(volume); };
+  gain = si.smoothFrom(wanted, 1 - 0.002, wanted) with { wanted = ba.db2linear(volume); };
   // The level that the lamp of the vibrato sees comes back from the output.
   amplifier(sound, side, level) = lamp, l, r with {
     middle = sound : body(type);
